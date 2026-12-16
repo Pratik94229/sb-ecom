@@ -11,9 +11,13 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import com.ecommerce.project.exception.ApiException;
 import com.ecommerce.project.exception.ResourceNotFoundException;
+import com.ecommerce.project.model.Cart;
 import com.ecommerce.project.model.Category;
+import com.ecommerce.project.payload.CartDto;
 import com.ecommerce.project.payload.CategoryDto;
 import com.ecommerce.project.payload.CategoryResponse;
+import com.ecommerce.project.payload.ProductDto;
+import com.ecommerce.project.repository.CartRepository;
 import com.ecommerce.project.repository.CategoryRepository;
 
 @Service
@@ -22,10 +26,12 @@ public class CategoryServiceImpl implements CategoryService {
 	private final CategoryRepository categoryRepository;
 
 	private final ModelMapper modelMapper;
+	
 
 	CategoryServiceImpl(CategoryRepository categoryRepository, ModelMapper modelMapper) {
 		this.categoryRepository = categoryRepository;
 		this.modelMapper = modelMapper;
+		
 	}
 
 	@Override
@@ -90,11 +96,11 @@ public class CategoryServiceImpl implements CategoryService {
 
 		category.setCategoryName(categoryDto.getCategoryName());
 		Category savedCategory = categoryRepository.save(category);
-
 		CategoryDto updatedCategoryDto = modelMapper.map(savedCategory, CategoryDto.class);
 
-		return updatedCategoryDto;
+		return  updatedCategoryDto;
 
 	}
 
+	
 }
