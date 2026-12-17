@@ -37,4 +37,6 @@ public interface ProductService {
 	ProductDto deleteProduct(Long productId);
 
 	ProductDto updateProductImage(Long productId, MultipartFile image) throws IOException;
+
+	
 }

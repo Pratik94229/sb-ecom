@@ -65,20 +65,32 @@ public class WebSecurityConfig {
 
 	@Bean
 	public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
-		http.csrf(csrf -> csrf.disable())
-				.exceptionHandling(exception -> exception.authenticationEntryPoint(unauthorizedHandler))
-				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-				.authorizeHttpRequests(auth -> auth.requestMatchers("/api/auth/**").permitAll()
-						.requestMatchers("/v3/api-docs/**").permitAll().requestMatchers("/h2-console/**").permitAll()
-						// .requestMatchers("/api/admin/**").permitAll()
-						// .requestMatchers("/api/public/**").permitAll()
-						.requestMatchers("/swagger-ui/**").permitAll().requestMatchers("/api/test/**").permitAll()
-						.requestMatchers("/images/**").permitAll().anyRequest().authenticated());
 
+		http.csrf(csrf -> csrf.disable())
+
+				.exceptionHandling(exception -> exception.authenticationEntryPoint(unauthorizedHandler))
+
+				.sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+
+				.authorizeHttpRequests(auth -> auth
+
+						// Authentication endpoints
+						.requestMatchers("/api/auth/**").permitAll()
+
+						// Swagger / OpenAPI endpoints
+						.requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+
+						// Other public endpoints
+						.requestMatchers("/h2-console/**", "/api/test/**", "/images/**", "/error").permitAll()
+
+						// All remaining endpoints require authentication
+						.anyRequest().authenticated());
+
+		// Configure authentication provider
 		http.authenticationProvider(authenticationProvider());
 
+		// Add JWT authentication filter
 		http.addFilterBefore(authenticationJwtTokenFilter(), UsernamePasswordAuthenticationFilter.class);
-		http.headers(headers -> headers.frameOptions(frameOptions -> frameOptions.sameOrigin()));
 
 		return http.build();
 	}

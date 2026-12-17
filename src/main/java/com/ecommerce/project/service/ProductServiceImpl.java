@@ -1,8 +1,8 @@
-
 package com.ecommerce.project.service;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.stream.Collectors;
 
 import org.modelmapper.ModelMapper;
 import org.springframework.beans.factory.annotation.Value;
@@ -14,10 +14,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import com.ecommerce.project.exception.ResourceNotFoundException;
+import com.ecommerce.project.model.Cart;
 import com.ecommerce.project.model.Category;
 import com.ecommerce.project.model.Product;
+import com.ecommerce.project.payload.CartDto;
 import com.ecommerce.project.payload.ProductDto;
 import com.ecommerce.project.payload.ProductResponse;
+import com.ecommerce.project.repository.CartRepository;
 import com.ecommerce.project.repository.CategoryRepository;
 import com.ecommerce.project.repository.ProductRepository;
 
@@ -28,32 +31,27 @@ public class ProductServiceImpl implements ProductService {
 	private final ProductRepository productRepository;
 	private final ModelMapper modelMapper;
 	private final FileService fileService;
-
+	private final CartRepository cartRepository;
+	private final CartService cartService;
 	@Value("${project.image}")
 	private String path;
 
-	public ProductServiceImpl(
-			CategoryRepository categoryRepository,
-			ModelMapper modelMapper,
-			ProductRepository productRepository,
-			FileService fileService) {
+	public ProductServiceImpl(CategoryRepository categoryRepository, ModelMapper modelMapper,
+			ProductRepository productRepository, FileService fileService, CartService cartService,
+			CartRepository cartRepository) {
 
 		this.categoryRepository = categoryRepository;
 		this.modelMapper = modelMapper;
 		this.productRepository = productRepository;
 		this.fileService = fileService;
+		this.cartService = cartService;
+		this.cartRepository = cartRepository;
 	}
 
 	// Helper method for pagination and sorting
-	private Pageable getPageable(
-			Integer pageNumber,
-			Integer pageSize,
-			String sortBy,
-			String sortOrder) {
+	private Pageable getPageable(Integer pageNumber, Integer pageSize, String sortBy, String sortOrder) {
 
-		Sort sort = sortOrder.equalsIgnoreCase("asc")
-				? Sort.by(sortBy).ascending()
-				: Sort.by(sortBy).descending();
+		Sort sort = sortOrder.equalsIgnoreCase("asc") ? Sort.by(sortBy).ascending() : Sort.by(sortBy).descending();
 
 		return PageRequest.of(pageNumber, pageSize, sort);
 	}
@@ -61,10 +59,8 @@ public class ProductServiceImpl implements ProductService {
 	// Helper method to convert Page<Product> into ProductResponse
 	private ProductResponse getProductResponse(Page<Product> productPage) {
 
-		List<ProductDto> productDtos = productPage.getContent()
-				.stream()
-				.map(product -> modelMapper.map(product, ProductDto.class))
-				.toList();
+		List<ProductDto> productDtos = productPage.getContent().stream()
+				.map(product -> modelMapper.map(product, ProductDto.class)).toList();
 
 		ProductResponse productResponse = new ProductResponse();
 
@@ -82,16 +78,14 @@ public class ProductServiceImpl implements ProductService {
 	public ProductDto addProduct(ProductDto productDto, Long categoryId) {
 
 		Category category = categoryRepository.findById(categoryId)
-				.orElseThrow(() -> new ResourceNotFoundException(
-						"Category", "categoryID", categoryId));
+				.orElseThrow(() -> new ResourceNotFoundException("Category", "categoryID", categoryId));
 
 		Product product = modelMapper.map(productDto, Product.class);
 
 		product.setImage("default.png");
 		product.setCategory(category);
 
-		double specialPrice = product.getPrice()
-				- (product.getDiscount() * 0.01) * product.getPrice();
+		double specialPrice = product.getPrice() - (product.getDiscount() * 0.01) * product.getPrice();
 
 		product.setSpecialPrice(specialPrice);
 
@@ -101,14 +95,9 @@ public class ProductServiceImpl implements ProductService {
 	}
 
 	@Override
-	public ProductResponse getAllProducts(
-			Integer pageNumber,
-			Integer pageSize,
-			String sortBy,
-			String sortOrder) {
+	public ProductResponse getAllProducts(Integer pageNumber, Integer pageSize, String sortBy, String sortOrder) {
 
-		Pageable pageable = getPageable(
-				pageNumber, pageSize, sortBy, sortOrder);
+		Pageable pageable = getPageable(pageNumber, pageSize, sortBy, sortOrder);
 
 		Page<Product> productPage = productRepository.findAll(pageable);
 
@@ -116,40 +105,26 @@ public class ProductServiceImpl implements ProductService {
 	}
 
 	@Override
-	public ProductResponse searchByCategory(
-			Long categoryId,
-			Integer pageNumber,
-			Integer pageSize,
-			String sortBy,
+	public ProductResponse searchByCategory(Long categoryId, Integer pageNumber, Integer pageSize, String sortBy,
 			String sortOrder) {
 
 		Category category = categoryRepository.findById(categoryId)
-				.orElseThrow(() -> new ResourceNotFoundException(
-						"Category", "categoryId", categoryId));
+				.orElseThrow(() -> new ResourceNotFoundException("Category", "categoryId", categoryId));
 
-		Pageable pageable = getPageable(
-				pageNumber, pageSize, sortBy, sortOrder);
+		Pageable pageable = getPageable(pageNumber, pageSize, sortBy, sortOrder);
 
-		Page<Product> productPage =
-				productRepository.findByCategory(category, pageable);
+		Page<Product> productPage = productRepository.findByCategory(category, pageable);
 
 		return getProductResponse(productPage);
 	}
 
 	@Override
-	public ProductResponse searchProductByKeyword(
-			String keyword,
-			Integer pageNumber,
-			Integer pageSize,
-			String sortBy,
+	public ProductResponse searchProductByKeyword(String keyword, Integer pageNumber, Integer pageSize, String sortBy,
 			String sortOrder) {
 
-		Pageable pageable = getPageable(
-				pageNumber, pageSize, sortBy, sortOrder);
+		Pageable pageable = getPageable(pageNumber, pageSize, sortBy, sortOrder);
 
-		Page<Product> productPage =
-				(Page<Product>) productRepository.findByProductNameContainingIgnoreCase(
-				keyword, pageable);
+		Page<Product> productPage = productRepository.findByProductNameContainingIgnoreCase(keyword, pageable);
 
 		return getProductResponse(productPage);
 	}
@@ -158,8 +133,7 @@ public class ProductServiceImpl implements ProductService {
 	public ProductDto updateProduct(ProductDto productDto, Long productId) {
 
 		Product productFromDb = productRepository.findById(productId)
-				.orElseThrow(() -> new ResourceNotFoundException(
-						"Product", "productId", productId));
+				.orElseThrow(() -> new ResourceNotFoundException("Product", "productId", productId));
 
 		productFromDb.setProductName(productDto.getProductName());
 		productFromDb.setDescription(productDto.getDescription());
@@ -167,12 +141,27 @@ public class ProductServiceImpl implements ProductService {
 		productFromDb.setPrice(productDto.getPrice());
 		productFromDb.setDiscount(productDto.getDiscount());
 
-		double specialPrice = productDto.getPrice()
-				- (productDto.getDiscount() * 0.01) * productDto.getPrice();
+		double specialPrice = productDto.getPrice() - (productDto.getDiscount() * 0.01) * productDto.getPrice();
 
 		productFromDb.setSpecialPrice(specialPrice);
 
 		Product savedProduct = productRepository.save(productFromDb);
+
+		List<Cart> carts = cartRepository.findCartsByProductId(productId);
+
+		List<CartDto> cartDTOs = carts.stream().map(cart -> {
+			CartDto cartDTO = modelMapper.map(cart, CartDto.class);
+
+			List<ProductDto> products = cart.getCartItems().stream()
+					.map(p -> modelMapper.map(p.getProduct(), ProductDto.class)).collect(Collectors.toList());
+
+			cartDTO.setProducts(products);
+
+			return cartDTO;
+
+		}).collect(Collectors.toList());
+
+		cartDTOs.forEach(cart -> cartService.updateProductInCarts(cart.getCartId(), productId));
 
 		return modelMapper.map(savedProduct, ProductDto.class);
 	}
@@ -181,8 +170,7 @@ public class ProductServiceImpl implements ProductService {
 	public ProductDto deleteProduct(Long productId) {
 
 		Product product = productRepository.findById(productId)
-				.orElseThrow(() -> new ResourceNotFoundException(
-						"Product", "productId", productId));
+				.orElseThrow(() -> new ResourceNotFoundException("Product", "productId", productId));
 
 		productRepository.delete(product);
 
@@ -190,13 +178,10 @@ public class ProductServiceImpl implements ProductService {
 	}
 
 	@Override
-	public ProductDto updateProductImage(
-			Long productId,
-			MultipartFile image) throws IOException {
+	public ProductDto updateProductImage(Long productId, MultipartFile image) throws IOException {
 
 		Product productFromDb = productRepository.findById(productId)
-				.orElseThrow(() -> new ResourceNotFoundException(
-						"Product", "productId", productId));
+				.orElseThrow(() -> new ResourceNotFoundException("Product", "productId", productId));
 
 		String fileName = fileService.uploadImage(path, image);
 
@@ -206,4 +191,6 @@ public class ProductServiceImpl implements ProductService {
 
 		return modelMapper.map(updatedProduct, ProductDto.class);
 	}
+	
+	
 }

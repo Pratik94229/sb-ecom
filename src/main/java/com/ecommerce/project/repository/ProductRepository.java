@@ -15,7 +15,7 @@ public interface ProductRepository extends JpaRepository<Product, Long>{
 
 	List<Product> findByCategoryOrderByPriceAsc(Category category);
 
-	List<Product> findByProductNameContainingIgnoreCase(String keyword, Pageable pageable);
+	Page<Product> findByProductNameContainingIgnoreCase(String keyword, Pageable pageable);
 
 	Page<Product> findByCategory(Category category, Pageable pageable);
 
