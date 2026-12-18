@@ -32,11 +32,13 @@ public interface ProductService {
 			String sortBy,
 			String sortOrder);
 
-	ProductDto updateProduct(ProductDto productDto, Long productId);
+	//ProductDto updateProduct(ProductDto productDto, Long productId);
 
 	ProductDto deleteProduct(Long productId);
 
 	ProductDto updateProductImage(Long productId, MultipartFile image) throws IOException;
+
+	ProductDto updateProduct(Long productId, ProductDto productDto);
 
 	
 }

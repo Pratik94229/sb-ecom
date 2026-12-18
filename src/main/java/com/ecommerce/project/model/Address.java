@@ -19,44 +19,43 @@ import lombok.NoArgsConstructor;
 import lombok.ToString;
 
 @Entity
-@Table(name="addresses")
+@Table(name = "addresses")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
 public class Address {
-	
+
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private Long addressId;
-	
-	@NotBlank
-	@Size(min=5,message = "Street name must be atleast 5 character")
-	private String street;
-	
-	@NotBlank
-	@Size(min=5,message = "Building name must be atleast 5 character")
-	private String buildingName;
-	
-	@NotBlank
-	@Size(min=5,message = "City name must be atleast 5 character")
-	private String city;
-	
-	@NotBlank
-	@Size(min=2,message = "City name must be atleast 2 character")
-	private String state;
-	
-	@NotBlank
-	@Size(min=2,message = "Country name must be atleast 2 character")
-	private String country;
-	
-	@NotBlank
-	@Size(min=6,message = "Pincode must be atleast 6 numbers")
-	private String pincode;
-	
-	@ToString.Exclude
-	@ManyToMany(mappedBy = "addresses")
-	private List<User> users = new ArrayList<User>();
 
+	@NotBlank
+	@Size(min = 5, message = "Street name must be atleast 5 character")
+	private String street;
+
+	@NotBlank
+	@Size(min = 5, message = "Building name must be atleast 5 character")
+	private String buildingName;
+
+	@NotBlank
+	@Size(min = 5, message = "City name must be atleast 5 character")
+	private String city;
+
+	@NotBlank
+	@Size(min = 2, message = "City name must be atleast 2 character")
+	private String state;
+
+	@NotBlank
+	@Size(min = 2, message = "Country name must be atleast 2 character")
+	private String country;
+
+	@NotBlank
+	@Size(min = 6, message = "Pincode must be atleast 6 numbers")
+	private String pincode;
+
+	@ManyToOne
+	@JoinColumn(name="user_id")
+	private User user;
 
 	public Address(@NotBlank @Size(min = 5, message = "Street name must be atleast 5 character") String street,
 			@NotBlank @Size(min = 5, message = "Building name must be atleast 5 character") String buildingName,
@@ -72,6 +71,5 @@ public class Address {
 		this.country = country;
 		this.pincode = pincode;
 	}
-	
-    
+
 }

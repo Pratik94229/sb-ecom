@@ -14,7 +14,6 @@ public interface CartService {
 
 	CartDto getCart(String emailId, Long cartId);
 
-
 	CartDto updateProductQuantityInCart(Long productId, Integer quantity);
 
 	String deleteProductFromCart(Long cartId, Long productId);
