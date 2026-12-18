@@ -1,14 +1,4 @@
 package com.ecommerce.project.service;
-
-import java.util.List;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
-import org.modelmapper.ModelMapper;
-import com.ecommerce.project.util.AuthUtil;
-
-import jakarta.transaction.Transactional;
-
-import org.springframework.stereotype.Service;
 import com.ecommerce.project.exception.ApiException;
 import com.ecommerce.project.exception.ResourceNotFoundException;
 import com.ecommerce.project.model.Cart;
@@ -19,204 +9,217 @@ import com.ecommerce.project.payload.ProductDto;
 import com.ecommerce.project.repository.CartItemRepository;
 import com.ecommerce.project.repository.CartRepository;
 import com.ecommerce.project.repository.ProductRepository;
+import com.ecommerce.project.util.AuthUtil;
+import jakarta.transaction.Transactional;
+import org.modelmapper.ModelMapper;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
-public class CartServiceImpl implements CartService {
+public class CartServiceImpl implements CartService{
+    private final CartRepository cartRepository;
 
-	private final AuthUtil authUtil;
+    private final AuthUtil authUtil;
 
-	private final ProductRepository productRepository;
+    final ProductRepository productRepository;
 
-	final ModelMapper modelMapper;
+    final CartItemRepository cartItemRepository;
 
-	final CartRepository cartRepository;
+    final ModelMapper modelMapper;
 
-	private final CartItemRepository cartItemRepository;
+    CartServiceImpl(CartRepository cartRepository, ModelMapper modelMapper, CartItemRepository cartItemRepository, ProductRepository productRepository, AuthUtil authUtil) {
+        this.cartRepository = cartRepository;
+        this.modelMapper = modelMapper;
+        this.cartItemRepository = cartItemRepository;
+        this.productRepository = productRepository;
+        this.authUtil = authUtil;
+    }
 
-	CartServiceImpl(CartRepository cartRepository, ModelMapper modelMapper, ProductRepository productRepository,
-			CartItemRepository cartItemRepository, AuthUtil authUtil) {
-		this.cartRepository = cartRepository;
-		this.modelMapper = modelMapper;
-		this.productRepository = productRepository;
-		this.cartItemRepository = cartItemRepository;
-		this.authUtil = authUtil;
-	}
+    @Override
+    public CartDto addProductToCart(Long productId, Integer quantity) {
+        Cart cart  = createCart();
 
-	@Override
-	public CartDto addProductToCart(Long productId, Integer quantity) {
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new ResourceNotFoundException("Product", "productId", productId));
 
-		// find existing cart or create new one
-		Cart cart = createCart();
+        CartItem cartItem = cartItemRepository.findCartItemByProductIdAndCartId(cart.getCartId(), productId);
 
-		Product product = productRepository.findById(productId)
-				.orElseThrow(() -> new ResourceNotFoundException("Product", "productId", productId));
+        if (cartItem != null) {
+            throw new ApiException("Product " + product.getProductName() + " already exists in the cart");
+        }
 
-		CartItem cartItem = cartItemRepository.findCartItemByProductIdAndCartId(cart.getCartId(), productId);
+        if (product.getQuantity() == 0) {
+            throw new ApiException(product.getProductName() + " is not available");
+        }
 
-		if (cartItem != null) {
-			throw new ApiException("Product " + product.getProductName() + " already exists in the cart");
-		}
+        if (product.getQuantity() < quantity) {
+            throw new ApiException("Please, make an order of the " + product.getProductName()
+                    + " less than or equal to the quantity " + product.getQuantity() + ".");
+        }
 
-		if (product.getQuantity() == 0) {
-			throw new ApiException(product.getProductName() + " is not available");
-		}
+        CartItem newCartItem = new CartItem();
 
-		if (product.getQuantity() < quantity) {
-			throw new ApiException("Please, make an order of the " + product.getProductName()
-					+ " less than or equal to the quantity " + product.getQuantity() + ".");
-		}
+        newCartItem.setProduct(product);
+        newCartItem.setCart(cart);
+        newCartItem.setQuantity(quantity);
+        newCartItem.setDiscount(product.getDiscount());
+        newCartItem.setProductPrice(product.getSpecialPrice());
 
-		CartItem newCartItem = new CartItem();
+        cartItemRepository.save(newCartItem);
 
-		newCartItem.setProduct(product);
-		newCartItem.setCart(cart);
-		newCartItem.setQuantity(quantity);
-		newCartItem.setDiscount(product.getDiscount());
-		newCartItem.setProductPrice(product.getSpecialPrice());
+        product.setQuantity(product.getQuantity());
 
-		cartItemRepository.save(newCartItem);
-		cart.getCartItems().add(newCartItem);
-		product.setQuantity(product.getQuantity());
-		cart.setTotalPrice(cart.getTotalPrice() + (product.getSpecialPrice() * quantity));
+        cart.setTotalPrice(cart.getTotalPrice() + (product.getSpecialPrice() * quantity));
 
-		cartRepository.save(cart);
+        cartRepository.save(cart);
 
-		CartDto cartDTO = modelMapper.map(cart, CartDto.class);
+        CartDto cartDTO = modelMapper.map(cart, CartDto.class);
 
-		List<CartItem> cartItems = cart.getCartItems();
+        List<CartItem> cartItems = cart.getCartItems();
 
-		Stream<ProductDto> productStream = cartItems.stream().map(item -> {
-			ProductDto map = modelMapper.map(item.getProduct(), ProductDto.class);
-			map.setQuantity(item.getQuantity());
-			return map;
-		});
+        Stream<ProductDto> productStream = cartItems.stream().map(item -> {
+            ProductDto map = modelMapper.map(item.getProduct(), ProductDto.class);
+            map.setQuantity(item.getQuantity());
+            return map;
+        });
 
-		cartDTO.setProducts(productStream.toList());
+        cartDTO.setProducts(productStream.toList());
 
-		return cartDTO;
-	}
+        return cartDTO;
+    }
 
-	private Cart createCart() {
-		Cart userCart = cartRepository.findCartByEmail(authUtil.loggedInEmail());
-		if (userCart != null) {
-			return userCart;
-		}
-		Cart cart = new Cart();
-		cart.setTotalPrice(0.00);
-		cart.setUser(authUtil.loggedInUser());
-		Cart newCart = cartRepository.save(cart);
-		return newCart;
-	}
+    @Override
+    public List<CartDto> getAllCarts() {
+        List<Cart> carts = cartRepository.findAll();
 
-	@Override
-	public List<CartDto> getAllCarts() {
-		List<Cart> carts = cartRepository.findAll();
+        if (carts.size() == 0) {
+            throw new ApiException("No cart exists");
+        }
 
-		if (carts.size() == 0) {
-			throw new ApiException("No cart exists");
-		}
+        List<CartDto> cartDTOs = carts.stream().map(cart -> {
+            CartDto cartDTO = modelMapper.map(cart, CartDto.class);
 
-		List<CartDto> cartDTOs = carts.stream().map(cart -> {
-			CartDto cartDTO = modelMapper.map(cart, CartDto.class);
+            List<ProductDto> products = cart.getCartItems().stream().map(cartItem -> {
+                ProductDto productDTO = modelMapper.map(cartItem.getProduct(), ProductDto.class);
+                productDTO.setQuantity(cartItem.getQuantity()); // Set the quantity from CartItem
+                return productDTO;
+            }).collect(Collectors.toList());
 
-			List<ProductDto> products = cart.getCartItems().stream()
-					.map(p -> modelMapper.map(p.getProduct(), ProductDto.class)).collect(Collectors.toList());
 
-			cartDTO.setProducts(products);
+            cartDTO.setProducts(products);
 
-			return cartDTO;
+            return cartDTO;
 
-		}).collect(Collectors.toList());
+        }).collect(Collectors.toList());
 
-		return cartDTOs;
-	}
+        return cartDTOs;
+    }
 
-	@Override
-	public CartDto getCart(String emailId, Long cartId) {
+    @Override
+    public CartDto getCart(String emailId, Long cartId) {
+        Cart cart = cartRepository.findCartByEmailAndCartId(emailId, cartId);
+        if (cart == null){
+            throw new ResourceNotFoundException("Cart", "cartId", cartId);
+        }
+        CartDto cartDTO = modelMapper.map(cart, CartDto.class);
+        cart.getCartItems().forEach(c ->
+                c.getProduct().setQuantity(c.getQuantity()));
+        List<ProductDto> products = cart.getCartItems().stream()
+                .map(p -> modelMapper.map(p.getProduct(), ProductDto.class))
+                .toList();
+        cartDTO.setProducts(products);
+        return cartDTO;
+    }
 
-		Cart carts = cartRepository.findCartByEmailAndCartId(emailId, cartId);
-		if (carts == null) {
-			throw new ResourceNotFoundException("Cart", "cartId", cartId);
-		}
-		CartDto cartDto = modelMapper.map(carts, CartDto.class);
+    @Transactional
+    @Override
+    public CartDto updateProductQuantityInCart(Long productId, Integer quantity) {
 
-		carts.getCartItems().forEach(c -> c.getProduct().setQuantity(c.getQuantity()));
+        String emailId = authUtil.loggedInEmail();
+        Cart userCart = cartRepository.findCartByEmail(emailId);
+        Long cartId  = userCart.getCartId();
 
-		List<ProductDto> products = carts.getCartItems().stream()
-				.map(p -> modelMapper.map(p.getProduct(), ProductDto.class)).toList();
+        Cart cart = cartRepository.findById(cartId)
+                .orElseThrow(() -> new ResourceNotFoundException("Cart", "cartId", cartId));
 
-		cartDto.setProducts(products);
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() -> new ResourceNotFoundException("Product", "productId", productId));
 
-		return cartDto;
-	}
+        if (product.getQuantity() == 0) {
+            throw new ApiException(product.getProductName() + " is not available");
+        }
 
-	@Transactional
-	@Override
-	public CartDto updateProductQuantityInCart(Long productId, Integer quantity) {
+        if (product.getQuantity() < quantity) {
+            throw new ApiException("Please, make an order of the " + product.getProductName()
+                    + " less than or equal to the quantity " + product.getQuantity() + ".");
+        }
 
-		String emailId = authUtil.loggedInEmail();
-		Cart userCart = cartRepository.findCartByEmail(emailId);
-		Long cartId = userCart.getCartId();
+        CartItem cartItem = cartItemRepository.findCartItemByProductIdAndCartId(cartId, productId);
 
-		Cart cart = cartRepository.findById(cartId)
-				.orElseThrow(() -> new ResourceNotFoundException("Cart", "cartId", cartId));
+        if (cartItem == null) {
+            throw new ApiException("Product " + product.getProductName() + " not available in the cart!!!");
+        }
 
-		Product product = productRepository.findById(productId)
-				.orElseThrow(() -> new ResourceNotFoundException("Product", "productId", productId));
+        // Calculate new quantity
+        int newQuantity = cartItem.getQuantity() + quantity;
 
-		if (product.getQuantity() == 0) {
-			throw new ApiException(product.getProductName() + " is not available");
-		}
+        // Validation to prevent negative quantities
+        if (newQuantity < 0) {
+            throw new ApiException("The resulting quantity cannot be negative.");
+        }
 
-		if (product.getQuantity() < quantity) {
-			throw new ApiException("Please, make an order of the " + product.getProductName()
-					+ " less than or equal to the quantity " + product.getQuantity() + ".");
-		}
+        if (newQuantity == 0){
+            deleteProductFromCart(cartId, productId);
+        } else {
+            cartItem.setProductPrice(product.getSpecialPrice());
+            cartItem.setQuantity(cartItem.getQuantity() + quantity);
+            cartItem.setDiscount(product.getDiscount());
+            cart.setTotalPrice(cart.getTotalPrice() + (cartItem.getProductPrice() * quantity));
+            cartRepository.save(cart);
+        }
 
-		CartItem cartItem = cartItemRepository.findCartItemByProductIdAndCartId(cartId, productId);
+        CartItem updatedItem = cartItemRepository.save(cartItem);
+        if(updatedItem.getQuantity() == 0){
+            cartItemRepository.deleteById(updatedItem.getCartItemId());
+        }
 
-		if (cartItem == null) {
-			throw new ApiException("Product " + product.getProductName() + " not available in the cart!!!");
-		}
 
-		// Calculate new quantity
-		int newQuantity = cartItem.getQuantity() + quantity;
+        CartDto cartDTO = modelMapper.map(cart, CartDto.class);
 
-		// Validation to prevent negative quantities
-		if (newQuantity < 0) {
-			throw new ApiException("The resulting quantity cannot be negative.");
-		}
+        List<CartItem> cartItems = cart.getCartItems();
 
-		if (newQuantity == 0) {
-			deleteProductFromCart(cartId, productId);
-		} else {
-			cartItem.setProductPrice(product.getSpecialPrice());
-			cartItem.setQuantity(cartItem.getQuantity() + quantity);
-			cartItem.setDiscount(product.getDiscount());
-			cart.setTotalPrice(cart.getTotalPrice() + (cartItem.getProductPrice() * quantity));
-			cartRepository.save(cart);
-		}
+        Stream<ProductDto> productStream = cartItems.stream().map(item -> {
+            ProductDto prd = modelMapper.map(item.getProduct(), ProductDto.class);
+            prd.setQuantity(item.getQuantity());
+            return prd;
+        });
 
-		CartItem updatedItem = cartItemRepository.save(cartItem);
-		if (updatedItem.getQuantity() == 0) {
-			cartItemRepository.deleteById(updatedItem.getCartItemId());
-		}
 
-		CartDto cartDTO = modelMapper.map(cart, CartDto.class);
+        cartDTO.setProducts(productStream.toList());
 
-		List<CartItem> cartItems = cart.getCartItems();
+        return cartDTO;
+    }
 
-		Stream<ProductDto> productStream = cartItems.stream().map(item -> {
-			ProductDto prd = modelMapper.map(item.getProduct(), ProductDto.class);
-			prd.setQuantity(item.getQuantity());
-			return prd;
-		});
 
-		cartDTO.setProducts(productStream.toList());
-		return cartDTO;
-	}
+    private Cart createCart() {
+        Cart userCart  = cartRepository.findCartByEmail(authUtil.loggedInEmail());
+        if(userCart != null){
+            return userCart;
+        }
 
-	@Transactional
+        Cart cart = new Cart();
+        cart.setTotalPrice(0.00);
+        cart.setUser(authUtil.loggedInUser());
+        Cart newCart =  cartRepository.save(cart);
+
+        return newCart;
+    }
+
+
+    @Transactional
     @Override
     public String deleteProductFromCart(Long cartId, Long productId) {
         Cart cart = cartRepository.findById(cartId)
@@ -261,5 +264,5 @@ public class CartServiceImpl implements CartService {
 
         cartItem = cartItemRepository.save(cartItem);
     }
-      
+
 }

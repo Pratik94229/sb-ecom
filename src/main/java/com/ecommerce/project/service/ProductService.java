@@ -12,27 +12,15 @@ public interface ProductService {
 
 	ProductDto addProduct(ProductDto productDto, Long categoryId);
 
-	ProductResponse getAllProducts(
-			Integer pageNumber,
-			Integer pageSize,
-			String sortBy,
+	ProductResponse getAllProducts(Integer pageNumber, Integer pageSize, String sortBy, String sortOrder);
+
+	ProductResponse searchByCategory(Long categoryId, Integer pageNumber, Integer pageSize, String sortBy,
 			String sortOrder);
 
-	ProductResponse searchByCategory(
-			Long categoryId,
-			Integer pageNumber,
-			Integer pageSize,
-			String sortBy,
+	ProductResponse searchProductByKeyword(String keyword, Integer pageNumber, Integer pageSize, String sortBy,
 			String sortOrder);
 
-	ProductResponse searchProductByKeyword(
-			String keyword,
-			Integer pageNumber,
-			Integer pageSize,
-			String sortBy,
-			String sortOrder);
-
-	//ProductDto updateProduct(ProductDto productDto, Long productId);
+	// ProductDto updateProduct(ProductDto productDto, Long productId);
 
 	ProductDto deleteProduct(Long productId);
 
@@ -40,5 +28,4 @@ public interface ProductService {
 
 	ProductDto updateProduct(Long productId, ProductDto productDto);
 
-	
 }
